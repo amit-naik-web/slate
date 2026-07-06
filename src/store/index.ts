@@ -7,8 +7,12 @@ import {
   Page,
   PageSettings,
   User,
+  Block,
+  BlockProps,
+  BlockType,
 } from "@/types"
 import { createDefaultPage } from "@/lib/createPage"
+import { createBlock } from "@/features/editor/lib/blocks"
 import {
   collectDescendantIds,
   deriveRootPageIds,
@@ -32,7 +36,19 @@ interface AppState {
     activeId: string,
     overId: string
   ) => void
-  upsertBlock: (block: import("@/types").Block) => void
+  ensurePageBlocks: (pageId: string) => void
+  updatePageTitle: (pageId: string, title: string) => void
+  updateBlockContent: (blockId: string, content: string) => void
+  updateBlockType: (blockId: string, type: BlockType) => void
+  updateBlockProps: (blockId: string, props: Partial<BlockProps>) => void
+  addBlockAfter: (
+    pageId: string,
+    afterBlockId: string,
+    type?: BlockType
+  ) => string
+  removeBlock: (pageId: string, blockId: string) => string | null
+  mergeWithPrevious: (pageId: string, blockId: string) => string | null
+  upsertBlock: (block: Block) => void
   deleteBlock: (blockId: string) => void
   upsertPage: (page: Page) => void
   updatePageSettings: (pageId: string, updates: Partial<PageSettings>) => void
@@ -193,6 +209,232 @@ export const useAppStore = create<AppState>()(
             false,
             "reorderPages"
           ),
+
+        ensurePageBlocks: (pageId) =>
+          set(
+            (state) => {
+              const page = state.pages[pageId]
+              if (!page || page.blockIds.length > 0) return state
+
+              const block = createBlock(pageId)
+              return {
+                blocks: { ...state.blocks, [block.id]: block },
+                pages: {
+                  ...state.pages,
+                  [pageId]: {
+                    ...page,
+                    blockIds: [block.id],
+                    updatedAt: new Date().toISOString(),
+                  },
+                },
+              }
+            },
+            false,
+            "ensurePageBlocks"
+          ),
+
+        updatePageTitle: (pageId, title) =>
+          set(
+            (state) => {
+              const page = state.pages[pageId]
+              if (!page) return state
+              return {
+                pages: {
+                  ...state.pages,
+                  [pageId]: {
+                    ...page,
+                    title: title.trim() || "Untitled",
+                    updatedAt: new Date().toISOString(),
+                  },
+                },
+              }
+            },
+            false,
+            "updatePageTitle"
+          ),
+
+        updateBlockContent: (blockId, content) =>
+          set(
+            (state) => {
+              const block = state.blocks[blockId]
+              if (!block) return state
+              return {
+                blocks: {
+                  ...state.blocks,
+                  [blockId]: {
+                    ...block,
+                    content,
+                    updatedAt: new Date().toISOString(),
+                  },
+                },
+              }
+            },
+            false,
+            "updateBlockContent"
+          ),
+
+        updateBlockType: (blockId, type) =>
+          set(
+            (state) => {
+              const block = state.blocks[blockId]
+              if (!block) return state
+              const props =
+                type === "todo"
+                  ? { ...block.props, checked: block.props?.checked ?? false }
+                  : block.props
+              return {
+                blocks: {
+                  ...state.blocks,
+                  [blockId]: {
+                    ...block,
+                    type,
+                    props,
+                    updatedAt: new Date().toISOString(),
+                  },
+                },
+              }
+            },
+            false,
+            "updateBlockType"
+          ),
+
+        updateBlockProps: (blockId, props) =>
+          set(
+            (state) => {
+              const block = state.blocks[blockId]
+              if (!block) return state
+              return {
+                blocks: {
+                  ...state.blocks,
+                  [blockId]: {
+                    ...block,
+                    props: { ...block.props, ...props },
+                    updatedAt: new Date().toISOString(),
+                  },
+                },
+              }
+            },
+            false,
+            "updateBlockProps"
+          ),
+
+        addBlockAfter: (pageId, afterBlockId, type = "paragraph") => {
+          const block = createBlock(pageId, type)
+          set(
+            (state) => {
+              const page = state.pages[pageId]
+              if (!page) return state
+
+              const index = page.blockIds.indexOf(afterBlockId)
+              const blockIds = [...page.blockIds]
+              blockIds.splice(index + 1, 0, block.id)
+
+              return {
+                blocks: { ...state.blocks, [block.id]: block },
+                pages: {
+                  ...state.pages,
+                  [pageId]: {
+                    ...page,
+                    blockIds,
+                    updatedAt: new Date().toISOString(),
+                  },
+                },
+              }
+            },
+            false,
+            "addBlockAfter"
+          )
+          return block.id
+        },
+
+        removeBlock: (pageId, blockId) => {
+          let focusId: string | null = null
+
+          set(
+            (state) => {
+              const page = state.pages[pageId]
+              if (!page) return state
+
+              const index = page.blockIds.indexOf(blockId)
+              if (index === -1) return state
+
+              const blocks = { ...state.blocks }
+              delete blocks[blockId]
+
+              let blockIds = page.blockIds.filter((id) => id !== blockId)
+
+              if (blockIds.length === 0) {
+                const fallback = createBlock(pageId)
+                blocks[fallback.id] = fallback
+                blockIds = [fallback.id]
+                focusId = fallback.id
+              } else {
+                focusId = blockIds[Math.max(0, index - 1)] ?? blockIds[0]
+              }
+
+              return {
+                blocks,
+                pages: {
+                  ...state.pages,
+                  [pageId]: {
+                    ...page,
+                    blockIds,
+                    updatedAt: new Date().toISOString(),
+                  },
+                },
+              }
+            },
+            false,
+            "removeBlock"
+          )
+
+          return focusId
+        },
+
+        mergeWithPrevious: (pageId, blockId) => {
+          let focusId: string | null = null
+
+          set(
+            (state) => {
+              const page = state.pages[pageId]
+              if (!page) return state
+
+              const index = page.blockIds.indexOf(blockId)
+              if (index <= 0) return state
+
+              const prevId = page.blockIds[index - 1]
+              const prev = state.blocks[prevId]
+              const current = state.blocks[blockId]
+              if (!prev || !current) return state
+
+              const blocks = { ...state.blocks }
+              blocks[prevId] = {
+                ...prev,
+                content: prev.content + current.content,
+                updatedAt: new Date().toISOString(),
+              }
+              delete blocks[blockId]
+
+              focusId = prevId
+
+              return {
+                blocks,
+                pages: {
+                  ...state.pages,
+                  [pageId]: {
+                    ...page,
+                    blockIds: page.blockIds.filter((id) => id !== blockId),
+                    updatedAt: new Date().toISOString(),
+                  },
+                },
+              }
+            },
+            false,
+            "mergeWithPrevious"
+          )
+
+          return focusId
+        },
 
         upsertBlock: (block) =>
           set(
