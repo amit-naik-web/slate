@@ -1,10 +1,24 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import type { Editor } from "@tiptap/react"
 import { useAppStore } from "@/store"
 import type { BlockType } from "@/types"
 import { defaultBlockTypeAfter } from "@/features/editor/lib/blocks"
+import {
+  type SlashCommand,
+  stripSlashCommand,
+} from "@/features/editor/lib/slashCommands"
 import { focusElement } from "@/features/editor/lib/caret"
 import Block from "./Block"
+import SlashCommandMenu from "./SlashCommandMenu"
+import FloatingToolbar from "./FloatingToolbar"
 import styles from "./BlockEditor.module.css"
+
+interface SlashMenuState {
+  blockId: string
+  query: string
+  top: number
+  left: number
+}
 
 interface BlockEditorProps {
   pageId: string
@@ -21,43 +35,113 @@ export default function BlockEditor({ pageId }: BlockEditorProps) {
   const removeBlock = useAppStore((s) => s.removeBlock)
   const mergeWithPrevious = useAppStore((s) => s.mergeWithPrevious)
 
+  const editorsRef = useRef(new Map<string, Editor>())
   const pendingFocusRef = useRef<{ id: string; atEnd: boolean } | null>(null)
-  const blockIds = useMemo(
-    () => page?.blockIds ?? [],
-    [page?.blockIds]
-  )
+  const [activeEditor, setActiveEditor] = useState<Editor | null>(null)
+  const [slashMenu, setSlashMenu] = useState<SlashMenuState | null>(null)
+
+  const blockIds = useMemo(() => page?.blockIds ?? [], [page?.blockIds])
 
   useEffect(() => {
     ensurePageBlocks(pageId)
   }, [pageId, ensurePageBlocks])
 
-  useLayoutEffect(() => {
-    const pending = pendingFocusRef.current
-    if (!pending) return
-
-    const el = document.querySelector(
-      `[data-block-id="${pending.id}"] [contenteditable]`
-    ) as HTMLElement | null
-    if (!el) return
-
-    pendingFocusRef.current = null
-    focusElement(el, pending.atEnd)
-  }, [blockIds])
-
-  const focusBlock = (blockId: string, atEnd = true) => {
-    const applyFocus = () => {
-      const el = document.querySelector(
-        `[data-block-id="${blockId}"] [contenteditable]`
-      ) as HTMLElement | null
-      if (el) focusElement(el, atEnd)
-    }
-
-    if (blockIds.includes(blockId)) {
-      requestAnimationFrame(applyFocus)
+  const focusBlockInternal = useCallback((blockId: string, atEnd = true) => {
+    const editor = editorsRef.current.get(blockId)
+    if (editor) {
+      editor.commands.focus(atEnd ? "end" : "start")
       return
     }
 
+    const el = document.querySelector(
+      `[data-block-id="${blockId}"] [contenteditable]`
+    ) as HTMLElement | null
+    if (el) focusElement(el, atEnd)
+  }, [])
+
+  useLayoutEffect(() => {
+    const pending = pendingFocusRef.current
+    if (!pending) return
+    focusBlockInternal(pending.id, pending.atEnd)
+    pendingFocusRef.current = null
+  }, [blockIds, focusBlockInternal])
+
+  const focusBlock = (blockId: string, atEnd = true) => {
+    if (blockIds.includes(blockId)) {
+      requestAnimationFrame(() => focusBlockInternal(blockId, atEnd))
+      return
+    }
     pendingFocusRef.current = { id: blockId, atEnd }
+  }
+
+  const handleEditorReady = useCallback((blockId: string, editor: Editor | null) => {
+    if (editor) {
+      editorsRef.current.set(blockId, editor)
+      setActiveEditor(editor)
+    } else {
+      editorsRef.current.delete(blockId)
+      setActiveEditor((prev) => {
+        if (prev && !prev.isDestroyed && prev.isFocused) return prev
+        const focused = [...editorsRef.current.values()].find((e) => e.isFocused)
+        return focused ?? null
+      })
+    }
+  }, [])
+
+  const handleSlashState = useCallback(
+    (
+      blockId: string,
+      query: string | null,
+      position: { top: number; left: number } | null
+    ) => {
+      if (query === null || !position) {
+        setSlashMenu(null)
+        return
+      }
+      setSlashMenu({
+        blockId,
+        query,
+        top: position.top,
+        left: position.left,
+      })
+    },
+    []
+  )
+
+  const handleSlashSelect = (command: SlashCommand) => {
+    if (!slashMenu) return
+
+    const { blockId } = slashMenu
+    const editor = editorsRef.current.get(blockId)
+
+    if (editor) {
+      const plain = stripSlashCommand(editor.getText())
+      updateBlockContent(blockId, plain ? `<p>${plain}</p>` : "")
+      editor.commands.setContent(plain ? `<p>${plain}</p>` : "")
+    }
+
+    updateBlockType(blockId, command.type)
+    if (command.type === "code") {
+      const plain = editor?.getText() ?? ""
+      updateBlockContent(blockId, plain)
+      updateBlockProps(blockId, { language: "javascript" })
+    }
+    if (command.type === "todo") {
+      updateBlockProps(blockId, { checked: false })
+    }
+
+    setSlashMenu(null)
+    focusBlock(blockId, true)
+  }
+
+  const handleMarkdownBlockType = (blockId: string, type: BlockType) => {
+    updateBlockContent(blockId, "")
+    updateBlockType(blockId, type)
+    if (type === "todo") {
+      updateBlockProps(blockId, { checked: false })
+    }
+    setSlashMenu(null)
+    focusBlock(blockId, false)
   }
 
   const getAdjacentBlockId = (blockId: string, direction: -1 | 1) => {
@@ -66,6 +150,7 @@ export default function BlockEditor({ pageId }: BlockEditorProps) {
   }
 
   const handleEnter = (blockId: string) => {
+    setSlashMenu(null)
     const block = blocks[blockId]
     if (!block) return
     const newType = defaultBlockTypeAfter(block.type)
@@ -79,6 +164,7 @@ export default function BlockEditor({ pageId }: BlockEditorProps) {
     atStart: boolean
   ) => {
     if (!atStart) return
+    setSlashMenu(null)
 
     if (isEmpty) {
       const focusId = removeBlock(pageId, blockId)
@@ -105,15 +191,22 @@ export default function BlockEditor({ pageId }: BlockEditorProps) {
     if (nextId) focusBlock(nextId, false)
   }
 
-  const handleTypeChange = (blockId: string, type: BlockType) => {
-    updateBlockType(blockId, type)
-    focusBlock(blockId, true)
-  }
-
   if (!page) return null
 
   return (
     <div className={styles.editor} role="group" aria-label="Page content">
+      <FloatingToolbar editor={activeEditor} />
+
+      {slashMenu && (
+        <SlashCommandMenu
+          key={slashMenu.query}
+          query={slashMenu.query}
+          position={{ top: slashMenu.top, left: slashMenu.left }}
+          onSelect={handleSlashSelect}
+          onClose={() => setSlashMenu(null)}
+        />
+      )}
+
       {blockIds.map((blockId) => {
         const block = blocks[blockId]
         if (!block) return null
@@ -124,11 +217,11 @@ export default function BlockEditor({ pageId }: BlockEditorProps) {
             block={block}
             blockIds={blockIds}
             allBlocks={blocks}
+            onEditorReady={handleEditorReady}
+            onSlashState={handleSlashState}
+            onMarkdownBlockType={handleMarkdownBlockType}
             onContentChange={updateBlockContent}
-            onTypeChange={handleTypeChange}
-            onToggleTodo={(id, checked) =>
-              updateBlockProps(id, { checked })
-            }
+            onToggleTodo={(id, checked) => updateBlockProps(id, { checked })}
             onEnter={handleEnter}
             onBackspace={handleBackspace}
             onArrowUp={handleArrowUp}
