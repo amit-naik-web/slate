@@ -1,18 +1,17 @@
 import { usePageSettings } from "@/features/editor/contexts/usePageSettings"
+import Breadcrumb from "@/components/ui/Breadcrumb"
 import styles from "./Header.module.css"
 
 interface HeaderProps {
-  title: string
+  pageId: string
 }
 
-export default function Header({ title }: HeaderProps) {
+export default function Header({ pageId }: HeaderProps) {
   const { settings, updateSettings } = usePageSettings()
 
   return (
     <header className={styles.header}>
-      <div className={styles.breadcrumb}>
-        <span>{title}</span>
-      </div>
+      <Breadcrumb pageId={pageId} />
 
       <div className={styles.controls}>
         <select

@@ -22,7 +22,7 @@ export default function PageEditor() {
 
   return (
     <div className={styles.root}>
-      <Header title={page?.title ?? "Untitled"} />
+      <Header pageId={pageId!} />
       <div
         className={styles.wrapper}
         style={{

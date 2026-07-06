@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useTheme } from "@/features/theme/useTheme"
+import PageTree from "./PageTree"
 import styles from "./Sidebar.module.css"
 
 export default function Sidebar() {
@@ -36,7 +37,7 @@ export default function Sidebar() {
 
       {!collapsed && (
         <nav className={styles.nav}>
-          <p className={styles.placeholder}>Pages — coming Phase 3</p>
+          <PageTree />
         </nav>
       )}
     </aside>

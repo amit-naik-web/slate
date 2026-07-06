@@ -8,13 +8,21 @@ export const DEFAULT_PAGE_SETTINGS: PageSettings = {
 
 export function createDefaultPage(
   id: string,
-  settings?: Partial<PageSettings>
+  options?: {
+    title?: string
+    parentId?: string | null
+    icon?: string
+    settings?: Partial<PageSettings>
+  }
 ): Page {
   const now = new Date().toISOString()
+  const parentId = options?.parentId ?? null
+
   return {
     id,
-    title: id === "home" ? "Home" : "Untitled",
-    parentId: null,
+    title: options?.title ?? (id === "home" ? "Home" : "Untitled"),
+    icon: options?.icon ?? "📄",
+    parentId,
     children: [],
     blockIds: [],
     workspaceId: "default",
@@ -22,6 +30,6 @@ export function createDefaultPage(
     createdAt: now,
     updatedAt: now,
     isDeleted: false,
-    settings: { ...DEFAULT_PAGE_SETTINGS, ...settings },
+    settings: { ...DEFAULT_PAGE_SETTINGS, ...options?.settings },
   }
 }
