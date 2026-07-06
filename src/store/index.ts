@@ -1,6 +1,12 @@
 import { create } from "zustand"
 import { devtools, persist } from "zustand/middleware"
-import { NormalizedBlocks, NormalizedPages, Page, User } from "@/types"
+import {
+  NormalizedBlocks,
+  NormalizedPages,
+  Page,
+  PageSettings,
+  User,
+} from "@/types"
 
 interface AppState {
   // ─── Data ──────────────────────────────────────────
@@ -14,6 +20,7 @@ interface AppState {
   upsertBlock: (block: import("@/types").Block) => void
   deleteBlock: (blockId: string) => void
   upsertPage: (page: Page) => void
+  updatePageSettings: (pageId: string, updates: Partial<PageSettings>) => void
   setUser: (user: User) => void
 }
 
@@ -51,6 +58,26 @@ export const useAppStore = create<AppState>()(
             (state) => ({ pages: { ...state.pages, [page.id]: page } }),
             false,
             "upsertPage"
+          ),
+
+        updatePageSettings: (pageId, updates) =>
+          set(
+            (state) => {
+              const page = state.pages[pageId]
+              if (!page) return state
+              return {
+                pages: {
+                  ...state.pages,
+                  [pageId]: {
+                    ...page,
+                    settings: { ...page.settings, ...updates },
+                    updatedAt: new Date().toISOString(),
+                  },
+                },
+              }
+            },
+            false,
+            "updatePageSettings"
           ),
 
         setUser: (user) => set({ user }, false, "setUser"),

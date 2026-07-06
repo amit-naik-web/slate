@@ -1,0 +1,39 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.wrapper {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--spacing-xl) var(--spacing-lg);
+  background: var(--color-bg);
+}
+
+.content {
+  margin: 0 auto;
+  width: 100%;
+}
+
+.centered {
+  max-width: 720px;
+}
+
+.fullWidth {
+  max-width: 100%;
+}
+
+.title {
+  font-size: 2.25rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  border: none;
+  outline: none;
+  margin-bottom: var(--spacing-lg);
+}
+
+.placeholder {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-tertiary);
+}

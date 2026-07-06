@@ -1,27 +1,37 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 import { PageSettingsContext } from "./PageSettingsContext"
 import type { PageSettings } from "@/types"
-
-const defaults: PageSettings = {
-  fontFamily: "default",
-  fontSize:   "normal",
-  fullWidth:  false,
-}
+import { createDefaultPage, DEFAULT_PAGE_SETTINGS } from "@/lib/createPage"
+import { useAppStore } from "@/store"
 
 export function PageSettingsProvider({
   children,
-  initialSettings,
+  pageId,
 }: {
   children: ReactNode
-  initialSettings?: Partial<PageSettings>
+  pageId: string
 }) {
-  const [settings, setSettings] = useState<PageSettings>({
-    ...defaults,
-    ...initialSettings,
-  })
+  const page = useAppStore((s) => s.pages[pageId])
+  const upsertPage = useAppStore((s) => s.upsertPage)
+  const updatePageSettings = useAppStore((s) => s.updatePageSettings)
+  const setCurrentPage = useAppStore((s) => s.setCurrentPage)
 
-  const updateSettings = (updates: Partial<PageSettings>) =>
-    setSettings((prev) => ({ ...prev, ...updates }))
+  useEffect(() => {
+    if (!useAppStore.getState().pages[pageId]) {
+      upsertPage(createDefaultPage(pageId))
+    }
+    setCurrentPage(pageId)
+  }, [pageId, upsertPage, setCurrentPage])
+
+  const settings: PageSettings = page?.settings ?? DEFAULT_PAGE_SETTINGS
+
+  const updateSettings = (updates: Partial<PageSettings>) => {
+    if (!page) {
+      upsertPage(createDefaultPage(pageId, updates))
+      return
+    }
+    updatePageSettings(pageId, updates)
+  }
 
   return (
     <PageSettingsContext.Provider value={{ settings, updateSettings }}>

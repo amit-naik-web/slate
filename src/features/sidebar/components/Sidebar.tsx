@@ -8,32 +8,37 @@ export default function Sidebar() {
 
   return (
     <aside
-      className={styles.sidebar}
-      style={{ width: collapsed ? 0 : "var(--sidebar-width)" }}
+      className={`${styles.sidebar} ${collapsed ? styles.collapsed : ""}`}
+      aria-label="Sidebar"
     >
       <div className={styles.top}>
-        <span className={styles.logo}>Slate</span>
+        {!collapsed && <span className={styles.logo}>Slate</span>}
         <div className={styles.actions}>
-          <button
-            className={styles.iconBtn}
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-          >
-            {theme === "dark" ? "☀" : "☾"}
-          </button>
+          {!collapsed && (
+            <button
+              className={styles.iconBtn}
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+            >
+              {theme === "dark" ? "☀" : "☾"}
+            </button>
+          )}
           <button
             className={styles.iconBtn}
             onClick={() => setCollapsed((c) => !c)}
-            aria-label="Toggle sidebar"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
           >
             ☰
           </button>
         </div>
       </div>
 
-      <nav className={styles.nav}>
-        <p className={styles.placeholder}>Pages — coming Phase 3</p>
-      </nav>
+      {!collapsed && (
+        <nav className={styles.nav}>
+          <p className={styles.placeholder}>Pages — coming Phase 3</p>
+        </nav>
+      )}
     </aside>
   )
 }

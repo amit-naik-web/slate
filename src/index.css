@@ -22,8 +22,15 @@
   --radius-md:  8px;
   --radius-lg:  12px;
 
-  --sidebar-width:  240px;
-  --header-height:  45px;
+  --spacing-xs:  4px;
+  --spacing-sm:  8px;
+  --spacing-md:  16px;
+  --spacing-lg:  24px;
+  --spacing-xl:  40px;
+
+  --sidebar-width:          240px;
+  --sidebar-collapsed-width: 48px;
+  --header-height:          45px;
 }
 
 html.dark {
